@@ -124,7 +124,7 @@ function ligarFaz(){const F=document.getElementById('faz');if(!F)return;const T=
     T.push({t,resp:f.resp.value.trim(),ev:f.ev.value,feito:false,criadoEm:new Date().toISOString()});renderFaz();document.querySelector('#fFaz [name=t]')?.focus()}}
 function home(){
   const doAno=EVENTOS.filter(e=>e.ano===ano).sort((a,b)=>ordemDe(a)-ordemDe(b));
-  const acaoIds=new Set(PATROS.filter(p=>p.tipo==='acao'&&p.evId).map(p=>p.evId));
+  const acaoIds=new Set(PATROS.filter(p=>temAcao(p)&&p.evId).map(p=>p.evId));
   const cal=vista==='cal', vEv=cal||verEv, vPat=cal||verPat;
   const lista=vEv?doAno.filter(e=>(filtro==='all'||e.fase===filtro)&&((vPat&&!cal)||!acaoIds.has(e.id))&&bate(e)):[];
   const patLista=vPat?PATROS.filter(p=>p.ano===ano&&bate(p)).sort((a,b)=>ordemDe(pd(a))-ordemDe(pd(b))):[];
@@ -160,7 +160,7 @@ function home(){
     ${!carregado?`<p class="empty" role="status">${erroCarga||'Carregando eventos…'}</p>`:cal?calendario(lista,patLista):!verEv?patroHTML(patLista):`${verPat?patKpis(patLista):''}<div class="grid">
       ${[...lista.map(e=>[ordemDe(e),card(e)]),...patLista.map(p=>[ordemDe(pd(p)),patCard(p)])].sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('')}
       ${filtro==='all'?`<button class="card new" data-new>${I.plus}<span><b>Cadastrar evento</b><br>Feira, evento interno ou aberto, ação de canal ou corrida</span></button>`:''}
-      ${verPat?`<button class="card new" data-newp style="border-color:var(--patro);color:var(--patro)">${I.plus}<span><b>Cadastrar patrocínio</b><br>Só valor ou valor + ação</span></button>`:''}
+      ${verPat?`<button class="card new" data-newp style="border-color:var(--patro);color:var(--patro)">${I.plus}<span><b>Cadastrar patrocínio</b><br>Só valor, valor + ação ou só ação</span></button>`:''}
     </div>
     ${lista.length||patLista.length?'':`<p class="empty">${busca?'Nada encontrado para “'+esc(busca)+'” em '+ano+'. Confira a grafia ou troque o ano.':doAno.length?'Nenhum evento nessa fase. Troque o filtro ou cadastre um novo.':'Nenhum evento em '+ano+'. Cadastre o primeiro em "Novo evento".'}</p>`}`}
     ${cal&&busca&&!lista.length&&!patLista.length?`<p class="empty">Nada encontrado para “${esc(busca)}” em ${ano}.</p>`:''}
@@ -239,7 +239,7 @@ function card(e){
   const hoje=new Date().toISOString().slice(0,10);
   return `<article class="card ev-card">
     <button class="card-link" data-ev="${e.id}" aria-label="Abrir ${esc(e.nome)}">
-      <div class="chead"><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag ${e.fase}">${FASE_TAG[e.fase]}</span>${PATROS.some(x=>x.evId===e.id&&x.tipo==='acao')?'<span class="tag patro">Patrocínio</span>':''}</span><span class="mes">${mesDe(e)||'A definir'}</span></div>
+      <div class="chead"><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag ${e.fase}">${FASE_TAG[e.fase]}</span>${PATROS.some(x=>x.evId===e.id&&temAcao(x))?'<span class="tag patro">Patrocínio</span>':''}</span><span class="mes">${mesDe(e)||'A definir'}</span></div>
       <h2>${esc(e.nome)}</h2>
       <div class="meta"><span>${I.cal}${esc(dataTxt(e))}</span><span>${I.pin}${esc(e.local)}</span></div>
       ${orc}
@@ -266,7 +266,7 @@ function evento(id,aba){
     <span style="display:flex;gap:8px;flex-wrap:wrap">${window.Nuvem&&Nuvem.pode('admin')?`<a class="back" style="text-decoration:none" href="admin.html#logs=eventos/${encodeURIComponent(e.id)}">${I.hist} Histórico</a>`:''}<button class="back" id="xlsx" hidden>${I.down} Baixar Excel</button>${e.ata?`<a class="back" style="text-decoration:none" href="${esc(e.ata)}" target="_blank" rel="noopener">${I.doc} Ata no Canva</a>`:''}
     <button class="back" id="editEv">${I.edit} Editar evento</button></span></div>
     <h1><b>${esc(e.nome)}</b> ${esc(e.sub)}</h1>
-    <p><span class="tipo">${TIPOS[e.tipo]}</span>${(()=>{const pt=PATROS.find(x=>x.evId===e.id&&x.tipo==='acao');return pt?`<span class="tipo patro">Patrocínio · ${esc(pt.nome)}</span>`:''})()}${esc(dataTxt(e))} · ${esc(e.local)}</p>
+    <p><span class="tipo">${TIPOS[e.tipo]}</span>${(()=>{const pt=PATROS.find(x=>x.evId===e.id&&temAcao(x));return pt?`<span class="tipo patro">Patrocínio · ${esc(pt.nome)}</span>`:''})()}${esc(dataTxt(e))} · ${esc(e.local)}</p>
     <p class="quem" id="quem"></p>
   </div></header>
   <main class="wrap">
@@ -1012,7 +1012,9 @@ function novoEvento(){const e=prep({id:'ev-'+Date.now().toString(36)+Math.random
 
 // ---------- Patrocínios (coleção "patrocinios"): mesma estrutura de um evento ----------
 let PATROS=[], patCarregado=false;
-const P_TIPOS={valor:'Só valor',acao:'Valor + ação'};
+const P_TIPOS={valor:'Só valor',acao:'Valor + ação',soacao:'Só ação'};
+// Patrocínio com ação (valor + ação ou só ação): pode ser ligado a um evento do calendário.
+const temAcao=p=>p.tipo==='acao'||p.tipo==='soacao';
 const P_STATUS={neg:'Negociando',fech:'Fechado',pago:'Pago'};
 const P_MODULOS={orcamento:{nome:'Geral',desc:'Itens, fornecedor, requisição e valores'},cotacoes:{nome:'Cotações',desc:'Fornecedores e opções para comparar'},
   evento:{nome:'Evento',desc:'Data, local e informações do evento, quando houver'}};
@@ -1027,15 +1029,16 @@ function patKpis(lista){
   const soma=f=>lista.filter(f).reduce((s,p)=>s+(+p.valor||0),0);
   return `<div class="kpis patro">
     <div class="kpi"><small>Total em patrocínios</small><strong class="num">${brl(soma(()=>true))}</strong><div class="sub">${lista.length} ${lista.length===1?'patrocínio':'patrocínios'} em ${ano} · fora da verba dos eventos</div></div>
-    <div class="kpi"><small>Só valor</small><strong class="num">${brl(soma(p=>p.tipo!=='acao'))}</strong><div class="sub">${lista.filter(p=>p.tipo!=='acao').length} no ano</div></div>
+    <div class="kpi"><small>Só valor</small><strong class="num">${brl(soma(p=>!temAcao(p)))}</strong><div class="sub">${lista.filter(p=>!temAcao(p)).length} no ano</div></div>
     <div class="kpi"><small>Valor + ação</small><strong class="num">${brl(soma(p=>p.tipo==='acao'))}</strong><div class="sub">${lista.filter(p=>p.tipo==='acao').length} no ano</div></div>
+    <div class="kpi"><small>Só ação</small><strong class="num">${lista.filter(p=>p.tipo==='soacao').length}</strong><div class="sub">${soma(p=>p.tipo==='soacao')?brl(soma(p=>p.tipo==='soacao'))+' em custos da ação':'sem verba em dinheiro'}</div></div>
     <div class="kpi"><small>Já pago</small><strong class="num">${brl(soma(p=>p.status==='pago'))}</strong><div class="sub">${brl(soma(p=>p.status!=='pago'))} fechado ou em negociação</div></div></div>`}
 function patCard(p){const ev=p.evId&&EVENTOS.find(e=>e.id===p.evId);const ab=p.tarefas.filter(t=>!t[2]).length;
   return `<article class="card ev-card patro"><button class="card-link" data-pat="${p.id}" aria-label="Abrir ${esc(p.nome)}">
     <div class="chead"><span class="tag p-${p.status}">${P_STATUS[p.status]||''}</span><span class="mes">${mesDe(pd(p))||p.ano}</span></div>
     <h2>${esc(p.nome)}</h2>
     <div class="meta">${pd(p).inicio?`<span>${I.cal}Evento: ${esc(dataTxt(pd(p)))}</span>`:''}${p.resp?`<span>${I.edit}${esc(p.resp)}</span>`:''}</div>
-    <div class="budget"><div class="row" style="align-items:baseline"><span>${P_TIPOS[p.tipo]||''}</span><b class="num" style="font-family:var(--font-title);font-size:20px;color:var(--patro)">${brl(+p.valor||0)}</b></div></div>
+    <div class="budget"><div class="row" style="align-items:baseline"><span>${P_TIPOS[p.tipo]||''}</span><b class="num" style="font-family:var(--font-title);font-size:20px;color:var(--patro)">${p.tipo==='soacao'&&!(+p.valor)?'Sem valor':brl(+p.valor||0)}</b></div></div>
     ${p.contraItens.length?`<p class="note" style="margin:0">Contrapartidas: ${p.contraItens.filter(c=>c.feito).length} de ${p.contraItens.length} feitas</p>`:''}
     <div class="ctask-h" style="border-top:1px solid var(--light);padding-top:10px;margin:0"><b>Checklist</b><span class="who">${ab} ${ab===1?'aberta':'abertas'}</span></div>
   </button>
@@ -1043,7 +1046,7 @@ function patCard(p){const ev=p.evId&&EVENTOS.find(e=>e.id===p.evId);const ab=p.t
   </article>`}
 function patroHTML(lista){
   return `${patKpis(lista)}<div class="grid">${lista.map(patCard).join('')}
-    <button class="card new" data-newp style="border-color:var(--patro);color:var(--patro)">${I.plus}<span><b>Cadastrar patrocínio</b><br>Só valor ou valor + ação</span></button></div>
+    <button class="card new" data-newp style="border-color:var(--patro);color:var(--patro)">${I.plus}<span><b>Cadastrar patrocínio</b><br>Só valor, valor + ação ou só ação</span></button></div>
     ${lista.length?'':`<p class="empty">Nenhum patrocínio em ${ano}. Cadastre o primeiro em "Novo patrocínio".</p>`}`;
 }
 let CONTRA_EDIT=null;
