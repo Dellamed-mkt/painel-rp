@@ -42,22 +42,26 @@
     return out.sort((a, b) => (a.prazo || '9') < (b.prazo || '9') ? -1 : 1);
   }
 
-  const CHAVE = me => 'painel-rp-avisos-' + me.email;
+  const CHAVE = me => 'painel-rp-avisos2-' + me.email;
   function lerVistas(me) { try { const v = JSON.parse(localStorage.getItem(CHAVE(me)) || 'null'); return Array.isArray(v) ? new Set(v) : null; } catch (_) { return null; } }
   function salvarVistas(me, set) { try { localStorage.setItem(CHAVE(me), JSON.stringify([...set].slice(-800))); } catch (_) {} }
 
-  let VISTAS = null, NOVAS = [], AVISADAS = new Set(), PRONTO = false;
+  let VISTAS = null, NOVAS = [], AVISADAS = new Set(), PRONTO = false, AQUECER = 0;
 
   function atualizar() {
     const me = eu();
     if (!me) return;
-    const carregou = lista(() => EVENTOS).length || lista(() => PATROS).length;
+    // Só começa quando eventos e patrocínios terminaram de carregar; antes disso, tarefa que ainda não chegou pareceria nova.
+    let carregou = false;
+    try { carregou = !!(carregado && patCarregado); } catch (_) { carregou = false; }
     if (!carregou) return;
     const ms = minhas(me);
     if (!VISTAS) {
       VISTAS = lerVistas(me);
-      if (!VISTAS) { VISTAS = new Set(ms.map(x => x.k)); salvarVistas(me, VISTAS); } // primeira vez: começa do zero
+      if (!VISTAS) { VISTAS = new Set(); AQUECER = 3; } // primeira vez neste navegador: começa do zero
     }
+    // Nos primeiros segundos da primeira vez, o que aparece é o que já existia: entra como visto, sem aviso.
+    if (AQUECER > 0) { AQUECER--; ms.forEach(x => VISTAS.add(x.k)); salvarVistas(me, VISTAS); }
     NOVAS = ms.filter(x => !VISTAS.has(x.k) && !x.euMesma);
     if (PRONTO) NOVAS.filter(x => !AVISADAS.has(x.k)).forEach(avisarAgora);
     NOVAS.forEach(x => AVISADAS.add(x.k));
