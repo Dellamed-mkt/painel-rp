@@ -52,7 +52,7 @@
   const TEXTO_LONGO = new Set(['notas', 'evDesc', 'contra']);
   const VAL = {
     fase: { plan: 'Em planejamento', draft: 'Rascunho', done: 'Realizado' },
-    tipo: { feira: 'Feira', interno: 'Evento interno', aberto: 'Evento aberto', canal: 'Ação de canal', corrida: 'Corrida', valor: 'Só valor', acao: 'Valor + ação' },
+    tipo: { feira: 'Feira', interno: 'Evento interno', aberto: 'Evento aberto', canal: 'Ação de canal', corrida: 'Corrida', valor: 'Só valor', acao: 'Valor + ação', soacao: 'Só ação' },
     papel: PAPEIS, ativo: { true: 'liberado', false: 'bloqueado' }
   };
   function fmtVal(k, v) {
