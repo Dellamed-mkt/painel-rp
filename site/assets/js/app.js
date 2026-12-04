@@ -235,7 +235,7 @@ function card(e){
     orc=`<div class="budget"><div class="row"><span>Comprometido <b class="num">${brl(t)}</b></span><span class="num">de ${brl(e.verba)}</span></div>
     <div class="track"><div class="fill ${p>100?'over':''}" style="width:${Math.min(p,100)}%"></div></div>
     <span class="num" style="color:${p>100?'var(--red)':'var(--muted)'}">${p>100?'Acima da verba em '+brl(t-e.verba):Math.round(p)+'% da verba · faltam '+brl(e.verba-t)}</span></div>`}
-  const ab=e.tarefas.map((x,i)=>[x,i]).filter(([x])=>!x[2]).sort((a,b)=>(a[0][4]||'9')<(b[0][4]||'9')?-1:1);
+  const ab=e.tarefas.map((x,i)=>[x,i]).filter(([x])=>!x[2]); // mesma ordem do checklist
   const hoje=new Date().toISOString().slice(0,10);
   return `<article class="card ev-card">
     <button class="card-link" data-ev="${e.id}" aria-label="Abrir ${esc(e.nome)}">
@@ -501,6 +501,7 @@ function ligar(e,aba){
       if(k===4){const v=brISO(inp.value,e.ano);if(v===null){dataInvalida(inp);return}e.tarefas[i][4]=v}
       else{if(k===0&&!inp.value.trim()){inp.value=e.tarefas[i][0];return}e.tarefas[i][k]=inp.value.trim()}rerender(e,aba)});
     P.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{e.tarefas.splice(+b.dataset.tdel,1);rerender(e,aba)});
+    ligarArrasto(P,(g,de,para,depois)=>{const n=moverArr(e.tarefas,de,para,depois);rerender(e,aba);return n});
     P.querySelector('#fTk').onsubmit=ev=>{ev.preventDefault();const f=ev.target;const t=f.t.value.trim();
       if(!t){f.t.focus();toast('Escreva a tarefa.');return}
       const pz=brISO(f.prazo.value,e.ano);if(pz===null){dataInvalida(f.prazo);return}
@@ -653,13 +654,44 @@ function ligarIA(e){const b=document.getElementById('iaBox');if(!b)return;
   f.q.onblur=()=>{const st=iaEstado(e.id);st.rascunho=f.q.value;iaGuardar(e.id)};
   f.q.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();f.requestSubmit()}};
   const n=b.querySelector('#iaNova');if(n)n.onclick=()=>{IA[e.id]={msgs:[],rascunho:''};iaGuardar(e.id);iaRedesenhar(e)}}
+// ---------- arrastar linhas (checklist e cotações) ----------
+// Alça à esquerda de cada linha: arrasta com mouse ou dedo; no teclado, setas para cima/baixo.
+const GRIP='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+const alca=(grupo,i,nome)=>`<button type="button" class="arrasta" data-arr="${grupo}|${i}" aria-label="Mover ${esc(nome||'linha')}: arraste, ou use as setas para cima e para baixo" title="Arraste para mudar a ordem">${GRIP}</button>`;
+// Tira o item de "de" e coloca antes (ou depois) do item que estava em "para". Devolve a nova posição.
+function moverArr(arr,de,para,depois){const it=arr.splice(de,1)[0];let j=para;if(de<para)j--;if(depois)j++;arr.splice(j,0,it);return j}
+function ligarArrasto(P,mover){
+  P.querySelectorAll('[data-arr]').forEach(h=>{
+    const [grupo,idx]=h.dataset.arr.split('|');const de=+idx;
+    h.onkeydown=ev=>{if(ev.key!=='ArrowUp'&&ev.key!=='ArrowDown')return;ev.preventDefault();
+      const tr=h.closest('tr'),irmas=[...tr.parentNode.querySelectorAll('tr[data-lin]')],k=irmas.indexOf(tr),alvo=irmas[k+(ev.key==='ArrowUp'?-1:1)];
+      if(!alvo)return;const nova=mover(grupo,de,+alvo.dataset.lin,ev.key==='ArrowDown');
+      const b=document.querySelector(`[data-arr="${grupo}|${nova}"]`);if(b)b.focus()};
+    h.onpointerdown=ev=>{if(ev.button>0||podeEditar===false)return;ev.preventDefault();
+      const tr=h.closest('tr'),tb=tr.parentNode,linhas=[...tb.querySelectorAll('tr[data-lin]')];
+      let alvo=null,depois=false,mexeu=false;const y0=ev.clientY;
+      try{h.setPointerCapture(ev.pointerId)}catch(_){}
+      tr.classList.add('arrastando');
+      const limpar=()=>linhas.forEach(l=>l.classList.remove('drop-antes','drop-depois'));
+      const mv=e2=>{if(Math.abs(e2.clientY-y0)>4)mexeu=true;if(!mexeu)return;limpar();alvo=null;
+        for(const l of linhas){const rc=l.getBoundingClientRect();if(e2.clientY<rc.top+rc.height/2){alvo=l;depois=false;break}alvo=l;depois=true}
+        if(alvo===tr)alvo=null;if(alvo)alvo.classList.add(depois?'drop-depois':'drop-antes');
+        if(e2.clientY<70)window.scrollBy(0,-14);else if(e2.clientY>window.innerHeight-70)window.scrollBy(0,14)};
+      const fim=ok=>{h.removeEventListener('pointermove',mv);limpar();tr.classList.remove('arrastando');
+        if(ok&&mexeu&&alvo){const nova=mover(grupo,de,+alvo.dataset.lin,depois);const b=document.querySelector(`[data-arr="${grupo}|${nova}"]`);if(b)b.focus({preventScroll:true})}};
+      h.addEventListener('pointermove',mv);
+      h.addEventListener('pointerup',()=>fim(true),{once:true});
+      h.addEventListener('pointercancel',()=>fim(false),{once:true})};
+  })}
 function checklist(e){
   const hoje=new Date().toISOString().slice(0,10);
-  const lista=e.tarefas.map((x,i)=>[x,i]).sort((a,b)=>(a[0][2]-b[0][2])||((a[0][4]||'9')<(b[0][4]||'9')?-1:(a[0][4]||'9')>(b[0][4]||'9')?1:0));
+  // Ordem é a que a equipe arrastar; as feitas vão para o fim.
+  const lista=e.tarefas.map((x,i)=>[x,i]).sort((a,b)=>(a[0][2]-b[0][2])||(a[1]-b[1]));
   const feitas=e.tarefas.filter(x=>x[2]).length;
   return `<div class="panel"><h3>Checklist <span class="who" style="font-family:var(--font-body);font-weight:400">· ${feitas} de ${e.tarefas.length} feitas</span></h3>
-    ${e.tarefas.length?`<div class="tbl"><table class="quartos chk"><thead><tr><th style="width:44px">Feito</th><th>Tarefa</th><th>Responsável</th><th>Prazo</th><th>Observação</th><th></th></tr></thead><tbody>
-    ${lista.map(([x,i])=>{const atrasada=!x[2]&&x[4]&&x[4]<hoje;return `<tr class="${x[2]?'feita':''}">
+    ${e.tarefas.length?`<div class="tbl"><table class="quartos chk"><thead><tr><th style="width:36px"><span class="sr">Ordem</span></th><th style="width:44px">Feito</th><th>Tarefa</th><th>Responsável</th><th>Prazo</th><th>Observação</th><th></th></tr></thead><tbody>
+    ${lista.map(([x,i])=>{const atrasada=!x[2]&&x[4]&&x[4]<hoje;return `<tr class="${x[2]?'feita':''}" data-lin="${i}">
+      <td class="col-arr">${alca('tk',i,x[0])}</td>
       <td><input type="checkbox" data-tk="${i}" ${x[2]?'checked':''} aria-label="Marcar ${esc(x[0])} como feita" style="width:22px;height:22px;min-height:22px"></td>
       <td><input data-tf="${i}.0" value="${esc(x[0])}" aria-label="Tarefa" style="min-width:220px"></td>
       <td><input data-tf="${i}.3" data-sug="resp" autocomplete="off" value="${esc(x[3])}" placeholder="Quem faz" aria-label="Responsável" style="min-width:140px"></td>
@@ -672,7 +704,7 @@ function checklist(e){
       <label class="f">Responsável<input name="resp" data-sug="resp" autocomplete="off"></label>
       <label class="f" style="flex:0 1 140px">Prazo<input name="prazo" class="data" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="dd/mm/aaaa"></label>
       <button class="btn btn-primary">${I.plus} Adicionar tarefa</button></form>
-    <p class="note">Tarefas feitas vão para o fim da lista. As abertas aparecem por prazo, e as atrasadas ficam em vermelho.</p>
+    <p class="note">Arraste pela alça à esquerda para mudar a ordem (no teclado: foco na alça e setas). Tarefas feitas vão para o fim, e as atrasadas ficam em vermelho.</p>
   </div>`;
 }
 
@@ -929,8 +961,9 @@ function cotacoes(e){
       <button class="link" data-cfall="${fi}" style="color:var(--navy);font-weight:600">Marcar todas</button>
       <button class="link" data-cfdel="${fi}" aria-label="Excluir fornecedor">Excluir fornecedor</button>
     </div>
-    <div class="tbl"><table class="quartos"><thead><tr><th style="width:76px">Escolhida</th><th>Opção</th><th>Qtd. por dia</th><th>Dias</th><th class="v">Valor unitário</th><th class="v">Valor total</th><th></th></tr></thead><tbody>
-    ${f.ops.map((o,oi)=>{const k=normO(o.desc),m=melhor[k],barato=m&&m.n>1&&opTotal(o)===m.t&&opTotal(o)>0;return `<tr ${o.esc?'class="usada"':''}>
+    <div class="tbl"><table class="quartos"><thead><tr><th style="width:36px"><span class="sr">Ordem</span></th><th style="width:76px">Escolhida</th><th>Opção</th><th>Qtd. por dia</th><th>Dias</th><th class="v">Valor unitário</th><th class="v">Valor total</th><th></th></tr></thead><tbody>
+    ${f.ops.map((o,oi)=>{const k=normO(o.desc),m=melhor[k],barato=m&&m.n>1&&opTotal(o)===m.t&&opTotal(o)>0;return `<tr ${o.esc?'class="usada"':''} data-lin="${oi}">
+      <td class="col-arr">${alca('co'+fi,oi,o.desc)}</td>
       <td><input type="checkbox" data-cesc="${fi}.${oi}" ${o.esc?'checked':''} aria-label="Marcar ${esc(o.desc)} de ${esc(f.nome)} como escolhida" style="width:22px;height:22px;min-height:22px"></td>
       <td>${inp(fi,oi,'desc',o.desc,'placeholder="Ex.: bolinhos de arroz" aria-label="Opção" style="min-width:180px"')}</td>
       <td>${inp(fi,oi,'qtd',o.qtd,'inputmode="numeric" aria-label="Quantidade por dia" style="min-width:80px;max-width:110px"')}</td>
@@ -938,7 +971,7 @@ function cotacoes(e){
       <td class="v"><input data-co="${fi}.${oi}.unit" type="text" class="brl" inputmode="numeric" autocomplete="off" value="${+o.unit?fmtBR(o.unit):''}" placeholder="0,00" aria-label="Valor unitário" style="text-align:right;min-width:100px"></td>
       <td class="v"><b>${brl2(opTotal(o))}</b>${barato?'<div class="who" style="color:var(--ok)">menor preço</div>':''}</td>
       <td style="white-space:nowrap">${o.esc?(e.itens.some(i=>i[6]===c.seg&&i[3]===f.nome&&i[1]===(o.desc||c.seg))?'<span class="who" style="color:var(--ok)">No orçamento</span>':''):''}<button class="link" data-codel="${fi}.${oi}" aria-label="Excluir opção">Excluir</button></td></tr>
-      ${PERG&&PERG.ev===e.id&&PERG.seg===c.seg&&PERG.fi===fi&&PERG.oi===oi?`<tr class="usada"><td colspan="7"><div class="flag info" role="alertdialog" aria-label="Lançar no orçamento" style="margin:0;align-items:center;flex-wrap:wrap">
+      ${PERG&&PERG.ev===e.id&&PERG.seg===c.seg&&PERG.fi===fi&&PERG.oi===oi?`<tr class="usada"><td colspan="8"><div class="flag info" role="alertdialog" aria-label="Lançar no orçamento" style="margin:0;align-items:center;flex-wrap:wrap">
         <span style="flex:1;min-width:220px">Criar uma linha no orçamento para <b>${esc(o.desc||c.seg)}</b> (${esc(f.nome)}), com ${brl2(opTotal(o))} no realizado? O previsto fica para você preencher.</span>
         <button class="btn btn-primary" data-pyes style="min-height:36px;padding:6px 14px">Lançar no orçamento</button><button class="btn btn-sec" data-pno style="min-height:36px;padding:6px 14px">Agora não</button></div></td></tr>`:''}`}).join('')}
     </tbody></table></div>
@@ -999,6 +1032,7 @@ function ligarCot(e,P,aba){
     const l=P.querySelectorAll(`[data-co^="${b.dataset.coadd}."][data-co$=".desc"]`);l[l.length-1]?.focus()});
   P.querySelectorAll('[data-clanc]').forEach(b=>b.onclick=()=>{const [fi,oi]=b.dataset.clanc.split('.').map(Number);PERG=null;lancar(fi,oi);rerender(e,aba)});
   P.querySelectorAll('[data-codel]').forEach(b=>b.onclick=()=>{const [fi,oi]=b.dataset.codel.split('.').map(Number);c.forns[fi].ops.splice(oi,1);sync();rerender(e,aba)});
+  ligarArrasto(P,(g,de,para,depois)=>{const fi=+g.slice(2);PERG=null;const n=moverArr(c.forns[fi].ops,de,para,depois);rerender(e,aba);return n});
   P.querySelectorAll('[data-cfdel]').forEach(b=>b.onclick=()=>{const fi=+b.dataset.cfdel;
     if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Clique de novo para excluir';return}c.forns.splice(fi,1);sync();rerender(e,aba)});
   P.querySelector('#fForn').onsubmit=ev=>{ev.preventDefault();const f=ev.target;const n=f.nome.value.trim();if(!n){f.nome.focus();toast('Escreva o nome do fornecedor.');return}
